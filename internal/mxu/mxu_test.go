@@ -3,8 +3,10 @@ package mxu
 import (
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -82,8 +84,7 @@ func TestReadMXU(t *testing.T) {
 				http.NotFound(w, r)
 			}
 		}))
-		s := source{base: srv.URL + "/api", client: srv.Client(), exe: "/demo/MaaNotify"}
-		out, err := s.read()
+		out, err := Read("/demo/MaaNotify", srv.Listener.Addr().(*net.TCPAddr).Port, "")
 		srv.Close()
 		if switched {
 			if err == nil {
@@ -98,5 +99,16 @@ func TestReadMXU(t *testing.T) {
 		if err != nil || !strings.Contains(title, "1 项失败") || !strings.Contains(body, "日常奖励领取") {
 			t.Fatal(title, body, err)
 		}
+	}
+}
+
+func TestLauncherPath(t *testing.T) {
+	item := launcher("send")
+	if item.notifier("/other/MaaNotify") || item.notifier("/demo/maanotify") != (runtime.GOOS == "windows") {
+		t.Fatal("unexpected executable path match")
+	}
+	item.Name = "Other"
+	if item.notifier(testExe) {
+		t.Fatal("accepted non-launch task")
 	}
 }

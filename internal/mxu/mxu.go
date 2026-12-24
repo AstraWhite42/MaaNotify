@@ -4,13 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 )
 
 type run struct {
@@ -96,36 +93,6 @@ func newClient() *http.Client {
 	return &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
-// Read matches the running custom program against the saved MXU task list.
-func Read(exe string, port int, selector string) (Report, error) {
-	s := source{client: newClient(), exe: exe, base: fmt.Sprintf("http://127.0.0.1:%d/api", port), selector: selector}
-	return s.read()
-}
-
-type source struct {
-	client              *http.Client
-	base, exe, selector string
-}
-
-func (s source) get(ctx context.Context, path string, dst any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.base+path, nil)
-	if err != nil {
-		return errors.New("MXU 地址无效")
-	}
-	r, err := s.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("无法访问 MXU %s，请检查本机 Web 服务和端口", path)
-	}
-	defer r.Body.Close()
-	if r.StatusCode != 200 {
-		return fmt.Errorf("MXU %s 返回 HTTP %d", path, r.StatusCode)
-	}
-	if json.NewDecoder(io.LimitReader(r.Body, 32<<20)).Decode(dst) != nil {
-		return fmt.Errorf("无法解析 MXU %s", path)
-	}
-	return nil
-}
-
 func (i instance) current() (int64, string, bool) {
 	r := i.Run
 	if !i.Running || r.Overall != "Running" || r.Index == nil || *r.Index < 0 || *r.Index >= len(r.Queue) {
@@ -136,73 +103,92 @@ func (i instance) current() (int64, string, bool) {
 	return id, key, key != "" && r.Statuses[key] == "running"
 }
 
-// A saved MXU profile identifies the active launcher by its absolute executable
-// path. Refuse ambiguous matches rather than guessing from the active tab.
+var (
+	errNoMatch      = errors.New("无匹配任务")
+	errInvalidState = errors.New("无法核实运行中任务的索引、映射或状态")
+	errUnverified   = errors.New("无法核实正在运行的实例或任务")
+	errAmbiguous    = errors.New("多个实例匹配或实例名重复，请用 --instance 指定唯一 ID")
+)
+
+// A missing running profile or task is inconclusive, unlike a known task
+// that launches another program. An inconclusive result must block delivery.
 func (s source) selectQueue(st states, cfg snapshot) (string, map[string]task, error) {
-	var found string
-	var tasks map[string]task
+	profiles := make(map[string]profile)
 	matches := 0
 	for _, p := range cfg.Config.Instances {
+		if _, exists := profiles[p.ID]; exists || p.ID == "" {
+			return "", nil, errUnverified
+		}
+		profiles[p.ID] = p
+		if s.selector != "" && (p.ID == s.selector || p.Name == s.selector) {
+			matches++
+		}
+	}
+	if matches > 1 {
+		return "", nil, errAmbiguous
+	}
+	var found string
+	var tasks map[string]task
+	for id, i := range st.Instances {
+		if !i.Running {
+			continue
+		}
+		p, ok := profiles[id]
+		if !ok {
+			return "", nil, errUnverified
+		}
 		if s.selector != "" && p.ID != s.selector && p.Name != s.selector {
 			continue
 		}
-		matches++
-		_, key, ok := st.Instances[p.ID].current()
+		_, key, ok := i.current()
 		if !ok {
-			continue
+			return "", nil, errInvalidState
 		}
 		items := make(map[string]task)
 		for _, t := range p.Tasks {
+			if _, exists := items[t.ID]; exists {
+				return "", nil, errUnverified
+			}
 			items[t.ID] = t
 		}
-		if !items[key].notifier(s.exe) {
+		t := items[key]
+		if t.Name == "" || (t.Name == "__MXU_LAUNCH__" && t.Options.Launch.Values.Program == "") {
+			return "", nil, errUnverified
+		}
+		if !t.notifier(s.exe) {
 			continue
 		}
 		if found != "" {
-			return "", nil, errors.New("多个实例同时调用通知，请用 -instance 指定唯一 ID")
+			return "", nil, errAmbiguous
 		}
-		found, tasks = p.ID, items
-	}
-	if s.selector != "" && matches > 1 {
-		return "", nil, errors.New("实例名重复，请用 -instance 指定唯一 ID")
+		found, tasks = id, items
 	}
 	if found == "" {
-		return "", nil, errors.New("未找到正在调用本程序的 MXU 任务，请核对实例、程序绝对路径和等待退出开关")
+		return "", nil, errNoMatch
 	}
 	return found, tasks, nil
 }
 
-func (s source) read() (Report, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	var st, check states
-	var cfg snapshot
-	if err := s.get(ctx, "/maa/state", &st); err != nil {
-		return Report{}, err
-	}
-	if err := s.get(ctx, "/config/snapshot", &cfg); err != nil {
-		return Report{}, err
-	}
-	id, tasks, err := s.selectQueue(st, cfg)
-	if err != nil {
-		return Report{}, err
-	}
+func (s source) report(ctx context.Context, st states, cfg snapshot, id string, tasks map[string]task) (Report, error) {
 	i := st.Instances[id]
 	var pi project
 	if err := s.get(ctx, "/interface", &pi); err != nil {
-		return Report{}, err
+		return Report{}, s.failure("/interface", err)
+	}
+	if pi.Interface.Name == "" && pi.Interface.Tasks == nil {
+		return Report{}, s.failure("/interface", errInvalid)
 	}
 	out, err := summarize(i.Run, tasks, pi.labels(), s.exe)
 	if err != nil {
-		return Report{}, err
+		return Report{}, s.failure("/maa/state", err)
 	}
+	var check states
 	if err := s.get(ctx, "/maa/state", &check); err != nil {
-		return Report{}, err
+		return Report{}, s.failure("/maa/state", err)
 	}
-	first, key, _ := i.current()
-	last, current, ok := check.Instances[id].current()
-	if !ok || first != last || key != current {
-		return Report{}, errors.New("读取期间队列已停止或切换")
+	confirmed, _, err := s.selectQueue(check, cfg)
+	if err != nil || confirmed != id || !sameQueue(i.Run, check.Instances[id].Run) {
+		return Report{}, s.failure("/maa/state", errors.New("读取期间队列已停止、切换或出现歧义"))
 	}
 	out.iconURLs = pi.iconURLs()
 	out.Project = strings.TrimSpace(pi.Interface.Name)
@@ -215,4 +201,18 @@ func (s source) read() (Report, error) {
 		}
 	}
 	return out, nil
+}
+
+// Only the prefix through this launcher contributes to this notification.
+func sameQueue(a, b run) bool {
+	if *a.Index != *b.Index {
+		return false
+	}
+	for n, id := range a.Queue[:*a.Index+1] {
+		key := a.Mappings[id]
+		if b.Queue[n] != id || b.Mappings[id] != key || b.Statuses[key] != a.Statuses[key] {
+			return false
+		}
+	}
+	return true
 }

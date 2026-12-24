@@ -39,6 +39,12 @@ node --check web/app.js
 
 提交贡献前请确认有权按[项目许可证](LICENSE)提供相关内容。
 
+## 验证 MXU 端口与实例匹配
+
+自动查找范围对应 [MXU 的端口回退规则](https://github.com/MistEO/MXU/blob/99714174dfc6fae4242690c1e90d78614d345dd5/src-tauri/src/web_server.rs#L388-L439)，只覆盖从默认端口开始的十个候选。自定义程序启动参数不包含自动注入的实际端口。更改范围时同时检查 CLI 帮助、管理页和 README。
+
+用 `httptest` 动态端口测试发现逻辑，避免占用用户的 MXU 端口。初次状态请求可独立超时，活动实例的配置读取失败则必须阻止投递。项目资料与最终队列复核只能来自唯一选中的服务，探测过程不得读取渠道凭据或发送通知。修改匹配条件时请覆盖多开、队列切换以及 `--dry-run` 不写入最近结果的行为。
+
 ## 补充项目图标
 
 在 [internal/mxu/icons.json](internal/mxu/icons.json) 中以 GitHub 仓库的 `owner/repo` 为键，按优先级填写公开 HTTPS 图片直链。匹配时忽略仓库名大小写，不依赖项目显示名。列表随程序编译，无需单独分发。

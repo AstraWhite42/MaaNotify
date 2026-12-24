@@ -20,19 +20,27 @@ var version = "dev"
 //go:embed web/icons/*.png web/icons/*.svg web/icons/*.jpg web/icons/NOTICE.txt
 var assets embed.FS
 
-func send(s *config.Store, exe string, args []string) error {
-	opts := notify.Options{Executable: exe}
+func parseSend(exe string, args []string) (notify.Options, error) {
+	opts := notify.Options{Executable: exe, AutoPort: true}
 	f := flag.NewFlagSet("MaaNotify send", flag.ContinueOnError)
-	f.IntVar(&opts.Port, "port", 12701, "MXU 本机 Web 服务端口")
+	f.IntVar(&opts.Port, "port", 0, "仅连接指定的 MXU 端口（省略时自动查找 12701–12710）")
 	f.StringVar(&opts.Instance, "instance", "", "实例 ID 或唯一名称")
 	f.BoolVar(&opts.DryRun, "dry-run", false, "仅在终端显示预览，不发送")
 	if err := f.Parse(args); err != nil {
-		return err
+		return opts, err
 	}
-	if opts.Port < 1 || opts.Port > 65535 || f.NArg() != 0 {
-		return errors.New("请检查调用参数")
+	f.Visit(func(option *flag.Flag) {
+		if option.Name == "port" {
+			opts.AutoPort = false
+		}
+	})
+	if !opts.AutoPort && (opts.Port < 1 || opts.Port > 65535) {
+		return opts, errors.New("端口必须在 1–65535 之间")
 	}
-	return notify.Dispatch(s, opts)
+	if f.NArg() != 0 {
+		return opts, errors.New("请检查调用参数")
+	}
+	return opts, nil
 }
 
 func main() {
@@ -55,9 +63,13 @@ func main() {
 	case len(os.Args) == 1:
 		err = server.Run(s, exe, version, assets)
 	case os.Args[1] == "send":
-		err = send(s, exe, os.Args[2:])
+		var opts notify.Options
+		opts, err = parseSend(exe, os.Args[2:])
+		if err == nil {
+			err = notify.Dispatch(s, opts)
+		}
 	case os.Args[1] == "-h" || os.Args[1] == "--help":
-		fmt.Println("MaaNotify  打开管理界面\nMaaNotify send [--port 12701] [--instance 实例] [--dry-run]\nMaaNotify --version")
+		fmt.Println("MaaNotify  打开管理界面\nMaaNotify send [--port 端口] [--instance 实例] [--dry-run]\n省略端口时查找本机 12701–12710，指定端口时只连接该端口。\nMaaNotify --version")
 		return
 	default:
 		err = errors.New("请使用 MaaNotify --help 查看用法")

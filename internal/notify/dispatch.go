@@ -28,6 +28,7 @@ func matches(r mxu.Report, rule string) bool {
 type Options struct {
 	Executable string
 	Port       int
+	AutoPort   bool
 	Instance   string
 	DryRun     bool
 }
@@ -41,7 +42,12 @@ func Dispatch(s *config.Store, opts Options) (err error) {
 			_ = s.SaveLatest(config.Result{At: time.Now(), Label: "未发送", Items: []config.Delivery{{Name: "MXU 调用", Error: err.Error()}}})
 		}
 	}()
-	r, err := mxu.Read(opts.Executable, opts.Port, opts.Instance)
+	var r mxu.Report
+	if opts.AutoPort {
+		r, err = mxu.Discover(opts.Executable, opts.Instance)
+	} else {
+		r, err = mxu.Read(opts.Executable, opts.Port, opts.Instance)
+	}
 	if err != nil {
 		return err
 	}
