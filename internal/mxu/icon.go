@@ -3,6 +3,7 @@ package mxu
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"image"
@@ -14,6 +15,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -21,11 +23,68 @@ import (
 
 var githubRepo = regexp.MustCompile(`(?i)^https://github\.com/([a-z0-9-]+/[a-z0-9_.-]+)/?$`)
 
+//go:embed icons.json
+var iconMapJSON []byte
+
+var projectIcons = loadProjectIcons()
+
+func loadProjectIcons() map[string][]string {
+	var mapping map[string][]string
+	if json.Unmarshal(iconMapJSON, &mapping) != nil {
+		return nil // A broken mapping must not prevent normal delivery.
+	}
+	icons := make(map[string][]string, len(mapping))
+	for repo, sources := range mapping {
+		icons[strings.ToLower(repo)] = sources
+	}
+	return icons
+}
+
+func githubRepository(github string) string {
+	match := githubRepo.FindStringSubmatch(strings.TrimSpace(github))
+	if match == nil {
+		return ""
+	}
+	repo := match[1]
+	if strings.HasSuffix(strings.ToLower(repo), ".git") {
+		repo = repo[:len(repo)-len(".git")]
+	}
+	if path.Clean(repo) != repo {
+		return ""
+	}
+	return repo
+}
+
+func publicIconURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Fragment != "" || u.Port() != "" && u.Port() != "443" {
+		return ""
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	if !strings.Contains(host, ".") || net.ParseIP(host) != nil ||
+		strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".localhost") {
+		return ""
+	}
+	return u.String()
+}
+
 func (p project) iconURLs() []string {
-	// Optional metadata must not prevent an otherwise valid report.
-	var icon, github string
-	_ = json.Unmarshal(p.Interface.Icon, &icon)
+	// A project can have a public mapping even if its local icon is missing or an ICO.
+	var github string
 	_ = json.Unmarshal(p.Interface.GitHub, &github)
+	repo := githubRepository(github)
+	urls := slices.Clone(projectIcons[strings.ToLower(repo)])
+	for _, candidate := range p.declaredIconURLs(repo) {
+		if !slices.Contains(urls, candidate) {
+			urls = append(urls, candidate)
+		}
+	}
+	return urls
+}
+
+func (p project) declaredIconURLs(repo string) []string {
+	var icon string
+	_ = json.Unmarshal(p.Interface.Icon, &icon)
 	icon = strings.TrimSpace(icon)
 	if key, ok := strings.CutPrefix(icon, "$"); ok {
 		icon = strings.TrimSpace(p.Translations["zh_cn"][key])
@@ -36,27 +95,11 @@ func (p project) iconURLs() []string {
 	if icon == "" || len(icon) > 1024 {
 		return nil
 	}
-	if u, err := url.Parse(icon); err == nil && u.Scheme == "https" {
-		host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
-		if u.User != nil || u.Fragment != "" || u.Port() != "" && u.Port() != "443" ||
-			!strings.Contains(host, ".") || net.ParseIP(host) != nil ||
-			strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".localhost") {
-			return nil
-		}
-		return []string{u.String()}
+	if direct := publicIconURL(icon); direct != "" {
+		return []string{direct}
 	}
-
-	match := githubRepo.FindStringSubmatch(strings.TrimSpace(github))
-	if match == nil {
+	if repo == "" {
 		return nil
-	}
-	repo := strings.TrimSuffix(match[1], ".git")
-	if path.Clean(repo) != repo {
-		return nil
-	}
-	// Some packages ship an ICO but publish a PNG separately.
-	if strings.EqualFold(repo, "MAA1999/M9A") && icon == "logo.ico" {
-		return []string{"https://1999.fan/images/m9a-logo_256x256.png"}
 	}
 	icon = strings.ReplaceAll(icon, `\`, "/")
 	if strings.HasPrefix(icon, "/assets/") {
@@ -118,11 +161,14 @@ func (t iconTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 func resolveIcon(client *http.Client, urls []string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	for _, candidate := range urls {
+	deadline, _ := ctx.Deadline()
+	for i, candidate := range urls {
 		if ctx.Err() != nil {
 			break
 		}
-		attempt, stop := context.WithTimeout(ctx, 2*time.Second)
+		// Reserve time for later sources even if the preferred hosts time out.
+		budget := time.Until(deadline) / time.Duration(len(urls)-i)
+		attempt, stop := context.WithTimeout(ctx, min(2*time.Second, budget))
 		ok := validIcon(attempt, client, candidate)
 		stop()
 		if ok {
@@ -133,6 +179,9 @@ func resolveIcon(client *http.Client, urls []string) string {
 }
 
 func validIcon(ctx context.Context, client *http.Client, candidate string) bool {
+	if publicIconURL(candidate) == "" {
+		return false
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, candidate, nil)
 	if err != nil {
 		return false

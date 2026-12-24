@@ -55,14 +55,22 @@ Webhook 提供企业微信、Discord、KOOK 频道、KOOK 私信、MeoW 和 ntfy
 }
 ```
 
-Bark、ntfy 和 Discord Webhook 优先使用来源项目图标。MaaNotify 会检查项目声明的 HTTPS 图片，或根据项目仓库和相对路径查找公开图片。项目未提供图标、图片无法获取或校验失败时，自动使用 [MaaNotify 的黎风图标](web/mark.png)。管理页的测试通知也使用黎风图标。自定义 Webhook 仅在模板中使用 `{icon}` 时才会带上对应的图标链接。
+### 通知图标
+
+Bark、ntfy 和 Discord Webhook 自动附带图标链接。自定义 Webhook 可在模板里使用 `{icon}`。MaaNotify 会依次检查以下来源，找到可用图片后即停止查找。
+
+1. 根据 MXU 提供的 GitHub 仓库地址匹配[内置图标列表](internal/mxu/icons.json)，依次检查列表中的地址。已收录 MaaEnd、M9A、MaaYYs、MRA 和 MaaLYSK。
+2. 检查项目声明的 HTTPS 图片，或根据仓库和图标相对路径通过 jsDelivr 查找图片。
+3. 找不到可用图片时使用由 jsDelivr 提供的 [MaaNotify 黎风图标](web/mark.png)。管理页的测试通知也使用这张图标。
+
+每次通知最多用 4 秒查找来源图标。接收端只会收到一个图标地址，如果它无法访问该地址，通知可能只显示文字。
 
 ## 数据和隐私
 
 - 管理页只监听本机随机端口。关页后服务自动退出，意外断开时约三分钟后退出。再次管理请重新打开应用。
 - 设备密钥、密码、Webhook URL 和自定义请求头存入系统凭据库。Linux 桌面需要可用的 Secret Service。渠道名称、收件人、服务器地址和消息模板等普通字段保存在本机，请勿在这些字段填写密钥。
 - 配置和最近一次结果分别为 `config.json` 和 `latest.json`。macOS 使用 `~/Library/Application Support/MaaNotify`，Windows 使用 `%AppData%\MaaNotify`，Linux 默认使用 `~/.config/MaaNotify`。
-- 启用的渠道会收到项目名、实例名、任务统计、失败任务名称和时间。使用项目图标时还会请求公开图片地址，并将可用地址交给对应服务。不会上传本地图标文件。
+- 启用的渠道会收到项目名、实例名、任务统计、失败任务名称和时间。使用来源图标时，MaaNotify 可能向 Mirror 酱、项目网站或 jsDelivr 请求公开图片。图片请求不携带任务内容或渠道凭据，也不会上传本地图标文件。
 
 ## 从源码构建
 

@@ -38,3 +38,9 @@ node --check web/app.js
 - 队列识别和报告内容由 `internal/mxu` 负责，新增适配请用脱敏数据覆盖多实例和前序任务状态。
 
 提交贡献前请确认有权按[项目许可证](LICENSE)提供相关内容。
+
+## 补充项目图标
+
+在 [internal/mxu/icons.json](internal/mxu/icons.json) 中以 GitHub 仓库的 `owner/repo` 为键，按优先级填写公开 HTTPS 图片直链。匹配时忽略仓库名大小写，不依赖项目显示名。列表随程序编译，无需单独分发。
+
+优先选用接收设备可直接访问的小尺寸 PNG 或 JPEG。地址应无需登录、无需跳转、不含临时令牌，图片不超过 2 MiB，宽高均不超过 2048 像素。请注明图片来源，确认允许外部引用。使用 `go test ./internal/mxu` 检查映射格式与回退顺序，另行验证真实图片链接。

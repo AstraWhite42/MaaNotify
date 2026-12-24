@@ -16,6 +16,17 @@ https://github.com/MaaEnd/MaaEnd
 
 管理页图标的来源和许可见 web/icons/NOTICE.txt。
 
+通知中的项目图标
+================
+
+MaaNotify 通过公开链接引用项目图标，不随应用分发这些图片。
+图标权利归各自权利人所有。内置地址来源包括 Mirror 酱的应用目录、
+MaaEnd 和 M9A 官网，以及 MaaLYSK 项目说明中引用的图片。
+https://mirrorchyan.com/zh/projects
+https://maaend.com/
+https://1999.fan/
+https://github.com/Witty36/MaaLYSK
+
 Go 与运行时依赖
 ================
 
