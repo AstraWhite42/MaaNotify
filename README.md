@@ -23,9 +23,24 @@
 | macOS | `macos-universal.zip` | 同时支持 Apple 芯片和 Intel。将 `MaaNotify.app` 拖到「应用程序」后打开 |
 | Linux | `linux-x64.tar.gz` 或 `linux-arm64.tar.gz` | 解压后运行 `./MaaNotify`。桌面环境需提供 `xdg-open` 和 Secret Service |
 
-Windows 版本未做代码签名，macOS 版本使用临时签名且未经 Apple 公证。首次打开时系统可能提示无法验证开发者。请先确认下载来源，用同一版本的 `SHA256SUMS` 核对压缩包。Windows 可用 PowerShell 的 `Get-FileHash`，macOS 用 `shasum -a 256`，Linux 用 `sha256sum`。macOS 如遇拦截，请参阅 [Apple 的应用安全说明](https://support.apple.com/zh-cn/102445)。
-
 升级时先关闭管理页并等待投递结束，再将原程序替换到相同位置。配置和凭据保存在程序目录之外。点击管理页右上角的「使用帮助」可查看当前版本。
+
+### 首次打开被拦截怎么办
+
+请先确认压缩包来自本项目的 GitHub Releases，并与同一版本 `SHA256SUMS` 中对应文件的校验值比对。Windows 可用 PowerShell 的 `Get-FileHash`，macOS 用 `shasum -a 256`，Linux 用 `sha256sum`。**校验不符、文件损坏或系统报告恶意软件时，请停止运行。**
+
+- **Windows** 版本未做代码签名。若 [SmartScreen](https://learn.microsoft.com/zh-cn/windows/apps/package-and-deploy/smartscreen-reputation) 提示「Windows 已保护你的电脑」，点击「更多信息」，确认文件名为 `MaaNotify.exe` 后选择「仍要运行」。
+- **macOS** 版本使用临时签名，未经 Apple 公证。若提示无法验证开发者，确认来源可信且校验通过后，将 `MaaNotify.app` 拖到「应用程序」，打开「终端」执行以下命令，仅移除 MaaNotify 的下载隔离标记。
+
+  ```sh
+  xattr -dr com.apple.quarantine "/Applications/MaaNotify.app"
+  ```
+
+  若安装在其他位置，请将引号内的路径换成实际的 `.app` 路径。执行后重新打开 MaaNotify。
+
+- **Linux** 若运行时提示 `Permission denied`，请在解压目录执行 `chmod u+x ./MaaNotify`，再运行 `./MaaNotify`。
+
+若受管理的设备没有放行选项，请联系管理员，无需关闭系统安全防护。
 
 ## 接入 MXU
 
