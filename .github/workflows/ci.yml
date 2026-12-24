@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-26-intel, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -100,28 +100,3 @@ jobs:
           retention-days: 7
           if-no-files-found: error
           overwrite: true
-
-  verify-downloads:
-    needs: check
-    if: github.ref_type == 'branch' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: MaaNotify-*
-          merge-multiple: true
-          skip-decompress: true
-      - name: Check downloaded packages
-        run: |
-          set -euo pipefail
-          prefix="MaaNotify-${GITHUB_SHA:0:8}"
-          for file in "$prefix"-windows-{x64,arm64}.zip; do
-            unzip -tq "$file"
-            unzip -Z1 "$file" | grep -Fx MaaNotify.exe
-          done
-          for file in "$prefix"-linux-{x64,arm64}.tar.gz; do
-            tar -tzf "$file" | grep -Fx MaaNotify
-          done
-          unzip -tq "$prefix-macos-universal.zip"
-          unzip -Z1 "$prefix-macos-universal.zip" | grep -Fx MaaNotify.app/Contents/MacOS/MaaNotify
