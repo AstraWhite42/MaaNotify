@@ -15,9 +15,7 @@ func (c *bark) send(m Message) error {
 	}
 	body := map[string]string{
 		"device_key": c.SendKey, "title": m.Title, "body": m.Content, "group": m.Project,
-	}
-	if m.Icon != "" {
-		body["icon"] = m.Icon
+		"icon": m.iconURL(),
 	}
 	var r struct{ Code int }
 	if err := m.post(strings.TrimRight(c.Server, "/")+"/push", body, nil, &r); err != nil {

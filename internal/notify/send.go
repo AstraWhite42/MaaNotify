@@ -31,7 +31,7 @@ func send(s *config.Store, cfg config.Config, m channel.Message, id, label strin
 			full, err := config.Unlock(c)
 			if err == nil {
 				err = full.Deliver(m)
-				item.IconIncluded = err == nil && m.Icon != "" && full.UsesIcon()
+				item.IconIncluded = err == nil && full.UsesIcon()
 			}
 			if err != nil {
 				item.Error = err.Error()

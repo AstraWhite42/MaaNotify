@@ -274,7 +274,7 @@ function field(f, c) {
       '</textarea>';
     if (f.key === 'body')
       html +=
-        '<p>可在字符串中使用 {title}、{content}、{time} 和 {icon}。没有图标时省略值为 {icon} 的字段，文本中的 {icon} 留空。</p>';
+        '<p>可在字符串中使用 {title}、{content}、{time} 和 {icon}。{icon} 优先使用来源项目图标。获取失败或在此页面测试时，会使用 MaaNotify 的黎风图标。</p>';
   } else
     html +=
       '<input ' +

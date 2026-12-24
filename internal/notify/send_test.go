@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -16,7 +17,7 @@ func TestManualTargets(t *testing.T) {
 	var calls atomic.Int32
 	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["title"] != "[MaaNotify] 通知测试" || body["icon"] != "" {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["title"] != "[MaaNotify] 通知测试" || !strings.HasSuffix(body["icon"], "/web/mark.png") {
 			t.Error("bad test notification", err)
 		}
 		calls.Add(1)
@@ -36,8 +37,8 @@ func TestManualTargets(t *testing.T) {
 		}
 		var got string
 		for _, item := range out.Items {
-			if item.Error != "" {
-				t.Error(item.Error)
+			if item.Error != "" || !item.IconIncluded {
+				t.Error("expected test notification with icon", item)
 			}
 			got += item.Name
 		}

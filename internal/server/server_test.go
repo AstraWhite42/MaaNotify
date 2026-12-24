@@ -36,9 +36,15 @@ func TestManagerAndSend(t *testing.T) {
 			if v["device_key"] != credential || v["group"] != "ExampleProject" || !strings.Contains(v["body"], "日常") {
 				t.Error("invalid Bark report")
 			}
+			if !strings.HasSuffix(v["icon"], "/web/mark.png") {
+				t.Error("missing default icon for project without an icon")
+			}
 			fmt.Fprint(w, `{"code":200}`)
 		case "/custom":
 			hookCalls.Add(1)
+			if _, ok := v["icon"]; ok {
+				t.Error("unexpected icon in custom template without an icon field")
+			}
 			if v["t"] != "[ExampleProject] 前序任务中有 1 项失败" || r.Header.Get("Authorization") != credential {
 				t.Error("invalid Webhook report")
 			}

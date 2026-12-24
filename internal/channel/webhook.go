@@ -41,31 +41,13 @@ func (c *webhook) send(m Message) error {
 			b, _ := json.Marshal(s)
 			return string(b[1 : len(b)-1])
 		}
-		template := c.Body
-		if m.Icon == "" && strings.Contains(template, "{icon}") {
-			var tree any
-			dec := json.NewDecoder(strings.NewReader(template))
-			dec.UseNumber()
-			if dec.Decode(&tree) != nil {
-				return ErrConfig
-			}
-			omitIconFields(tree)
-			raw, err := json.Marshal(tree)
-			if err != nil {
-				return ErrConfig
-			}
-			template = string(raw)
-		}
-		body := strings.NewReplacer("{title}", escape(m.Title), "{content}", escape(m.Content), "{time}", now, "{icon}", escape(m.Icon)).Replace(template)
+		body := strings.NewReplacer("{title}", escape(m.Title), "{content}", escape(m.Content), "{time}", now, "{icon}", escape(m.iconURL())).Replace(c.Body)
 		if !json.Valid([]byte(body)) {
 			return ErrConfig
 		}
 		return m.post(c.URL, json.RawMessage(body), h, nil)
 	case "discord":
-		body := map[string]string{"content": m.Content}
-		if m.Icon != "" {
-			body["avatar_url"] = m.Icon
-		}
+		body := map[string]string{"content": m.Content, "avatar_url": m.iconURL()}
 		return m.post(c.URL, body, nil, nil)
 	case "kook_channel", "kook_direct":
 		if missing(c.Token, c.Target) {
@@ -94,10 +76,7 @@ func (c *webhook) send(m Message) error {
 		if missing(c.Target) {
 			return ErrConfig
 		}
-		body := map[string]string{"topic": c.Target, "title": m.Title, "message": m.Content}
-		if m.Icon != "" {
-			body["icon"] = m.Icon
-		}
+		body := map[string]string{"topic": c.Target, "title": m.Title, "message": m.Content, "icon": m.iconURL()}
 		return m.post("https://ntfy.sh/", body, nil, nil)
 	case "wecom":
 		if missing(c.Token) {
@@ -115,24 +94,5 @@ func (c *webhook) send(m Message) error {
 		return nil
 	default:
 		return ErrConfig
-	}
-}
-
-// Only omit fields whose entire value is the icon token. Embedded tokens
-// expand to empty text, and task names are never interpreted as templates.
-func omitIconFields(value any) {
-	switch v := value.(type) {
-	case map[string]any:
-		for k, x := range v {
-			if x == "{icon}" {
-				delete(v, k)
-			} else {
-				omitIconFields(x)
-			}
-		}
-	case []any:
-		for _, x := range v {
-			omitIconFields(x)
-		}
 	}
 }

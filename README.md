@@ -55,7 +55,7 @@ Webhook 提供企业微信、Discord、KOOK 频道、KOOK 私信、MeoW 和 ntfy
 }
 ```
 
-Bark、ntfy 和 Discord Webhook 可以附带来源项目图标。MaaNotify 会检查项目声明的 HTTPS 图片，或根据项目仓库和相对路径查找公开图片。找不到时照常发送正文，并省略值为 `"{icon}"` 的对象字段。管理页的测试通知没有来源项目图标。
+Bark、ntfy 和 Discord Webhook 优先使用来源项目图标。MaaNotify 会检查项目声明的 HTTPS 图片，或根据项目仓库和相对路径查找公开图片。项目未提供图标、图片无法获取或校验失败时，自动使用 [MaaNotify 的黎风图标](web/mark.png)。管理页的测试通知也使用黎风图标。自定义 Webhook 仅在模板中使用 `{icon}` 时才会带上对应的图标链接。
 
 ## 数据和隐私
 

@@ -17,6 +17,16 @@ type Message struct {
 	client                        *http.Client
 }
 
+// Pin the public image so existing builds keep working if the repository layout changes.
+const defaultIconURL = "https://cdn.jsdelivr.net/gh/AstraWhite42/MaaNotify@f408c1865a2c73643d9d175b8924ac72722e9f05/web/mark.png"
+
+func (m Message) iconURL() string {
+	if m.Icon != "" {
+		return m.Icon
+	}
+	return defaultIconURL
+}
+
 const sendTimeout = 12 * time.Second
 
 var ErrConfig = errors.New("渠道信息不完整或格式错误")
