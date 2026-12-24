@@ -1,0 +1,30 @@
+# Builds and local checks
+/dist/
+/MaaNotify
+/MaaNotify.exe
+/rsrc*_windows_*.syso
+*.test
+*.test.exe
+*.prof
+/coverage.*
+/coverage/
+
+# Local state and credentials
+config.json
+latest.json
+.env
+.env.*
+!.env.example
+*.log
+*.key
+*.p12
+*.pfx
+*.pem
+*.mobileprovision
+
+# Local tooling
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

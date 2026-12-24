@@ -1,0 +1,31 @@
+MaaNotify 渠道标识
+
+以下标识用于识别对应的服务，权利归各自权利人所有。
+
+Bark       https://github.com/Finb/Bark/tree/HEAD/Bark/Assets.xcassets/AppIcon.appiconset
+Telegram   https://telegram.org/img/t_logo.svg
+钉钉       https://apps.apple.com/cn/app/id930368978
+Discord    https://discord.com/branding
+Server 酱  https://sct.ftqq.com/favicon.svg
+Qmsg       https://qmsg.zendee.cn/img/icon.png
+
+Gotify logo (small), Gotify, https://github.com/gotify/logo
+The original Go gopher was designed by Renee French.
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+Webhook, Lucide, https://lucide.dev/icons/webhook
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.

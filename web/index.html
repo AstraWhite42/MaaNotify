@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>MaaNotify · 通知设置</title>
+    <link rel="icon" type="image/png" href="/mark.png" />
+    <link rel="stylesheet" href="/app.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <div class="brand"><img src="/mark.png" width="128" height="128" alt="" />MaaNotify</div>
+        <div class="tools">
+          <span id="local"><i></i>本机运行中</span><span class="divider"></span>
+          <button
+            class="icon"
+            id="theme"
+            title="切换深浅外观"
+            aria-label="切换深浅外观"
+            data-icon="moon"
+          ></button>
+          <button
+            class="icon"
+            id="help"
+            title="使用帮助"
+            aria-label="使用帮助"
+            data-icon="help"
+          ></button>
+        </div>
+      </nav>
+    </header>
+    <main>
+      <div class="left">
+        <section id="channels">
+          <div class="row">
+            <h1>通知渠道<span id="count"></span></h1>
+            <button id="add" class="primary" data-icon="plus">添加渠道</button>
+          </div>
+          <p id="intro">选择一种服务，添加你的第一个通知渠道。</p>
+          <div id="collection"></div>
+          <div class="row bottom">
+            <span id="status"></span><button id="test" data-icon="send" disabled>发送测试通知</button>
+          </div>
+        </section>
+        <section id="conditions">
+          <h2>发送条件</h2>
+          <div id="choices" role="group" aria-label="发送条件">
+            <button data-icon="bell" data-rule="always">始终发送</button>
+            <button data-icon="alert" data-rule="failure">仅失败时</button>
+            <button data-icon="checkCircle" data-rule="success">仅成功时</button>
+          </div>
+          <p id="explain"></p>
+        </section>
+      </div>
+      <div class="right">
+        <section id="access">
+          <img src="/flight.svg" class="scene" alt="" />
+          <div class="pad">
+            <div class="row">
+              <h2>接入 MXU</h2>
+              <button class="link" id="advanced">调用选项<span data-icon="chevron"></span></button>
+            </div>
+            <p>在「特殊任务」中添加「自定义程序」，将以下内容填入对应字段。</p>
+            <label>程序路径</label>
+            <div class="snippet">
+              <input id="path" aria-label="程序路径" readonly /><button
+                data-copy="path"
+                aria-label="复制程序路径"
+                title="复制程序路径"
+                class="icon"
+                data-icon="copy"
+              ></button>
+            </div>
+            <label>附加参数</label>
+            <div class="snippet">
+              <input id="args" aria-label="附加参数" readonly value="send" /><button
+                data-copy="args"
+                aria-label="复制附加参数"
+                title="复制附加参数"
+                class="icon"
+                data-icon="copy"
+              ></button>
+            </div>
+            <div class="tip">
+              <span data-icon="info"></span>
+              <div>开启<strong>等待退出</strong>，关闭<strong>已运行时跳过</strong>。</div>
+            </div>
+          </div>
+        </section>
+        <section id="recent">
+          <div class="row">
+            <h2>最近发送</h2>
+            <button class="link" id="details" hidden>查看详情</button>
+          </div>
+          <p id="recentText">暂无发送记录</p>
+        </section>
+      </div>
+    </main>
+    <footer>设置自动保存在本机<span>·</span>关闭管理页后仍可通过 MXU 发送通知</footer>
+    <dialog id="modal" aria-labelledby="heading">
+      <form id="form">
+        <div class="row">
+          <h2 id="heading"></h2>
+          <button class="icon" type="button" id="close" data-icon="close" aria-label="关闭"></button>
+        </div>
+        <div id="content"></div>
+        <div id="error" role="alert"></div>
+        <div class="actions">
+          <button type="button" id="remove" class="danger link">删除渠道</button>
+          <div class="spacer"></div>
+          <button type="button" id="cancel">取消</button
+          ><button class="primary" id="submit">保存</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

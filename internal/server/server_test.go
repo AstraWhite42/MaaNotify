@@ -1,0 +1,152 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/zalando/go-keyring"
+
+	"MaaNotify/internal/channel"
+	"MaaNotify/internal/config"
+	"MaaNotify/internal/notify"
+)
+
+func TestManagerAndSend(t *testing.T) {
+	keyring.MockInit()
+	const credential = "fake-device-local-test"
+	var barkCalls, hookCalls atomic.Int32
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var v map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+			t.Error(err)
+		}
+		switch r.URL.Path {
+		case "/push":
+			barkCalls.Add(1)
+			if v["device_key"] != credential || v["group"] != "ExampleProject" || !strings.Contains(v["body"], "日常") {
+				t.Error("invalid Bark report")
+			}
+			fmt.Fprint(w, `{"code":200}`)
+		case "/custom":
+			hookCalls.Add(1)
+			if v["t"] != "[ExampleProject] 前序任务中有 1 项失败" || r.Header.Get("Authorization") != credential {
+				t.Error("invalid Webhook report")
+			}
+			http.Error(w, credential, 400)
+		default:
+			t.Error("unexpected request")
+		}
+	}))
+	defer endpoint.Close()
+
+	exe := "/tmp/MaaNotify"
+	dir := t.TempDir()
+	st := config.New(dir)
+	ui := &manager{store: st, host: "127.0.0.1:9876", token: "test-session", exe: exe}
+	handler := ui.handler(os.DirFS("../.."))
+	call := func(x config.Change, token string, code int) {
+		t.Helper()
+		b, _ := json.Marshal(x)
+		req := httptest.NewRequest("POST", "http://"+ui.host+"/api", bytes.NewReader(b))
+		req.Header.Set("Origin", "http://"+ui.host)
+		req.Header.Set("X-Session", token)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != code || strings.Contains(w.Body.String(), credential) {
+			t.Fatalf("unexpected response to %s (%d)", x.Action, w.Code)
+		}
+	}
+	call(config.Change{Action: "state"}, "", 403)
+	call(config.Change{Action: "state"}, ui.token, 200)
+	cfg := func() config.Config {
+		c, err := st.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	save := func(c channel.Config) {
+		call(config.Change{Action: "save", Channel: c, Revision: cfg().Revision}, ui.token, 200)
+	}
+	save(channel.Config{Name: "模拟 Bark", Type: "bark", Enabled: true, Values: map[string]string{"server": endpoint.URL, "key": credential}})
+	c := cfg().Channels[0]
+	c.Name = "改名"
+	save(c)
+	save(channel.Config{Name: "本地 Webhook", Type: "webhook", Enabled: true, Values: map[string]string{"preset": "custom", "url": endpoint.URL + "/custom", "headers": "Authorization: " + credential, "body": `{"t":"{title}"}`}})
+	call(config.Change{Action: "state"}, ui.token, 200)
+	call(config.Change{Action: "rule", Rule: "failure"}, ui.token, 400)
+
+	mxu := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/maa/state":
+			io.WriteString(w, `{"instances":{"one":{"is_running":true,"task_run_state":{"overall_status":"Running","current_task_index":1,"pending_task_ids":[7,8,9],"mappings":{"7":"a","8":"b","9":"c"},"statuses":{"a":"failed","b":"running","c":"pending"}}}}}`)
+		case "/api/config/snapshot":
+			io.WriteString(w, `{"config":{"instances":[{"id":"one","name":"日常","tasks":[{"id":"a","taskName":"First"},{"id":"b","taskName":"__MXU_LAUNCH__","optionValues":{"__MXU_LAUNCH_OPTION__":{"values":{"program":"/tmp/MaaNotify"}}}}]}]}}`)
+		case "/api/interface":
+			io.WriteString(w, `{"interface":{"name":"ExampleProject","task":[{"name":"First","label":"测试"}]}}`)
+		default:
+			t.Error("unexpected request")
+		}
+	}))
+	defer mxu.Close()
+	port, err := strconv.Atoi(strings.Split(mxu.URL, ":")[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := notify.Options{Port: port, Executable: exe}
+	if err := notify.Dispatch(st, opts); err == nil || !strings.Contains(err.Error(), "本地 Webhook") {
+		t.Fatal(err)
+	}
+	if len(st.Latest().Items) != 2 || barkCalls.Load() != 1 || hookCalls.Load() != 1 {
+		t.Fatal("fan out failed")
+	}
+	call(config.Change{Action: "rule", Rule: "success", Revision: cfg().Revision}, ui.token, 200)
+	if err := notify.Dispatch(st, opts); err != nil || barkCalls.Load() != 1 || hookCalls.Load() != 1 {
+		t.Fatal("rule failed")
+	}
+	for _, f := range []string{"config.json", "latest.json"} {
+		data, err := os.ReadFile(filepath.Join(dir, f))
+		if err != nil || bytes.Contains(data, []byte(credential)) || bytes.Contains(data, []byte("/custom")) {
+			t.Fatal("missing or unredacted", f)
+		}
+	}
+	call(config.Change{Action: "toggle", Revision: cfg().Revision, Channel: channel.Config{ID: c.ID, Enabled: false}}, ui.token, 200)
+	if cfg().Channels[0].Enabled {
+		t.Fatal("toggle")
+	}
+	for _, ch := range cfg().Channels {
+		call(config.Change{Action: "delete", Revision: cfg().Revision, Channel: ch}, ui.token, 200)
+		if _, err := keyring.Get(config.Service, ch.Ref); err == nil {
+			t.Fatal("orphaned credentials")
+		}
+	}
+	if len(cfg().Channels) != 0 {
+		t.Fatal("delete")
+	}
+}
+
+func TestManagerPublicFiles(t *testing.T) {
+	m := &manager{host: "127.0.0.1:12345"}
+	handler := m.handler(os.DirFS("../.."))
+	for _, path := range []string{"/LICENSE", "/THIRD_PARTY_NOTICES.txt", "/icons/NOTICE.txt", "/config.json", "/latest.json", "/go.mod"} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", "http://"+m.host+path, nil))
+		if path == "/LICENSE" || strings.HasSuffix(path, ".txt") {
+			if w.Code != http.StatusOK || w.Body.Len() == 0 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/plain") {
+				t.Errorf("cannot read %s (%d)", path, w.Code)
+			}
+		} else if w.Code != http.StatusNotFound {
+			t.Errorf("unexpected public file %s", path)
+		}
+	}
+}
