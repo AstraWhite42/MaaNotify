@@ -13,9 +13,23 @@
 
 支持 macOS、Windows 和 Linux 桌面。无需修改项目源码或安装常驻服务。已在 MaaEnd 上验证 MXU 调用和 Bark 推送。其他项目的兼容性取决于 MXU 提供的本机接口与任务格式。
 
+## 安装
+
+从 [GitHub Releases](https://github.com/AstraWhite42/MaaNotify/releases) 下载对应的压缩包，完整解压到固定位置后再运行。若还没有发布包，可[从源码构建](#从源码构建)。版本变化见[更新日志](CHANGELOG.md)。
+
+| 系统 | 文件名后缀 | 使用方式 |
+| --- | --- | --- |
+| Windows | `windows-x64.zip` 或 `windows-arm64.zip` | Intel 和 AMD 电脑选 x64，ARM 电脑选 arm64。双击 `MaaNotify.exe` |
+| macOS | `macos-universal.zip` | 同时支持 Apple 芯片和 Intel。将 `MaaNotify.app` 拖到「应用程序」后打开 |
+| Linux | `linux-x64.tar.gz` 或 `linux-arm64.tar.gz` | 解压后运行 `./MaaNotify`。桌面环境需提供 `xdg-open` 和 Secret Service |
+
+Windows 版本未做代码签名，macOS 版本使用临时签名且未经 Apple 公证。首次打开时系统可能提示无法验证开发者。请先确认下载来源，用同一版本的 `SHA256SUMS` 核对压缩包。Windows 可用 PowerShell 的 `Get-FileHash`，macOS 用 `shasum -a 256`，Linux 用 `sha256sum`。macOS 如遇拦截，请参阅 [Apple 的应用安全说明](https://support.apple.com/zh-cn/102445)。
+
+升级时先关闭管理页并等待投递结束，再将原程序替换到相同位置。配置和凭据保存在程序目录之外。点击管理页右上角的「使用帮助」可查看当前版本。
+
 ## 接入 MXU
 
-1. [从源码构建](#从源码构建)，把 MaaNotify 放在固定位置后打开。选择渠道、填写凭据，保存后点击「测试」。同一服务可添加多个账号或设备。
+1. 打开 MaaNotify，选择渠道、填写凭据，保存后点击「测试」。同一服务可添加多个账号或设备。
 2. 在 MXU 开启本机 Web 服务，保持局域网访问关闭。在「特殊任务」中添加「自定义程序」。
 3. 从 MaaNotify 管理页的「接入 MXU」复制路径和参数，按下表填写。将通知任务移到需要汇报的位置，保存 MXU 配置。
 4. 单独运行该通知任务。收到「外部通知测试」后，将它放到队尾即可汇报整轮结果。
@@ -76,7 +90,7 @@ Bark、ntfy 和 Discord Webhook 自动附带图标链接。自定义 Webhook 可
 
 需要 Go 1.25 或更高版本，推荐版本见 [go.mod](go.mod) 的 `toolchain`。管理页随程序内嵌，构建无需 Node.js。以下命令在项目根目录执行。
 
-**macOS** 需要命令行开发工具。生成的 `dist/MaaNotify.app` 使用本机临时签名，未经过 Apple 公证。
+**macOS** 需要命令行开发工具。生成的 `dist/MaaNotify.app` 是带临时签名的双架构通用应用。
 
 ```sh
 ./scripts/build-mac.sh
@@ -88,12 +102,14 @@ Bark、ntfy 和 Discord Webhook 自动附带图标链接。自定义 Webhook 可
 ./scripts/build.sh
 ```
 
-脚本默认构建本机版本，完成后打印程序路径。也可以指定目标系统和架构，生成的独立程序位于 `dist/<系统>-<架构>/`。目标系统可选 `windows`、`linux` 和 `darwin`，架构可选 `amd64` 和 `arm64`。
+`build.sh` 默认构建本机版本，完成后打印程序路径。也可以指定目标系统和架构，生成的独立程序位于 `dist/<系统>-<架构>/`。目标系统可选 `windows`、`linux` 和 `darwin`，架构可选 `amd64` 和 `arm64`。
 
 ```sh
 ./scripts/build.sh windows amd64
 ./scripts/build.sh linux arm64
 ```
+
+普通源码构建显示 `dev`。可用 `MaaNotify --version` 查看版本号。完整打包流程见[发布说明](CONTRIBUTING.md#打包与发布)。
 
 ## 参与和许可
 

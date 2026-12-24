@@ -44,3 +44,18 @@ node --check web/app.js
 在 [internal/mxu/icons.json](internal/mxu/icons.json) 中以 GitHub 仓库的 `owner/repo` 为键，按优先级填写公开 HTTPS 图片直链。匹配时忽略仓库名大小写，不依赖项目显示名。列表随程序编译，无需单独分发。
 
 优先选用接收设备可直接访问的小尺寸 PNG 或 JPEG。地址应无需登录、无需跳转、不含临时令牌，图片不超过 2 MiB，宽高均不超过 2048 像素。请注明图片来源，确认允许外部引用。使用 `go test ./internal/mxu` 检查映射格式与回退顺序，另行验证真实图片链接。
+
+## 打包与发布
+
+版本标签使用 `v主版本.次版本.修订号`，预发布可追加 `-alpha.1`、`-beta.1` 或 `-rc.1` 等正整数序号。每个版本在 [CHANGELOG.md](CHANGELOG.md) 中对应一个二级标题，例如 `## v0.1.0`。标题下的正文会成为 GitHub Release 说明，链接应使用完整网址。
+
+在安装了命令行开发工具的 macOS 上可以本地试打包。参数必须匹配更新日志中的版本，无需创建标签。
+
+```sh
+./scripts/package.sh v0.1.0
+(cd dist/release/v0.1.0/assets && shasum -a 256 -c SHA256SUMS)
+```
+
+脚本将五个压缩包和校验清单写入 `dist/release/<版本>/assets/`，将发布正文写入同级的 `notes.md`。完整版本号用于管理页和 `--version`。macOS 的短版本号使用三段数字，构建号取自 GitHub Actions 运行编号，本地默认为 1。
+
+正式发布时，先确认目标提交已推送且通过 CI，再为该提交创建带注释的版本标签并单独推送该标签。推送 `v*` 标签会触发 [Release 工作流](.github/workflows/release.yml)。三平台检查和打包均通过后，发布任务校验附件并创建 Release，再从 GitHub 下载附件核对 SHA-256。正式版设为 Latest，预发布版不替换 Latest。若下载复核失败，请先核查已发布的附件。

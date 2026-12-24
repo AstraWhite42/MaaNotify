@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build and verify desktop packages
+        run: ./scripts/package.sh "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist/release/${{ github.ref_name }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    needs: [check, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - name: Verify assets and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=$GITHUB_REF_NAME
+          cd assets
+          sha256sum --check --strict SHA256SUMS
+          files=(
+            "MaaNotify-$tag-windows-"{x64,arm64}.zip
+            "MaaNotify-$tag-linux-"{x64,arm64}.tar.gz
+            "MaaNotify-$tag-macos-universal.zip"
+            SHA256SUMS
+          )
+          for file in "${files[@]}"; do test -s "$file"; done
+          case "$tag" in
+            *-*) flags=(--prerelease --latest=false) ;;
+            *) flags=(--latest) ;;
+          esac
+          gh release create "$tag" --verify-tag --title "MaaNotify $tag" \
+            --notes-file ../notes.md "${flags[@]}" "${files[@]}"
+          gh release download "$tag" --dir ../download
+          cd ../download
+          cmp ../assets/SHA256SUMS SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
