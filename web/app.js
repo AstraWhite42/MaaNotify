@@ -446,7 +446,7 @@ document.querySelectorAll('[data-copy]').forEach(
 );
 $('help').onclick = () =>
   show(
-    '使用 MaaNotify',
+    '使用 MaaNotify' + (data?.version ? ' · ' + esc(data.version) : ''),
     '<h3>1　添加渠道</h3><p>选择服务并填写凭据，保存后点击「测试」验证连接。相同服务可以添加多个账号或设备。</p><h3>2　连接 MXU</h3><p>在 MXU 开启本机 Web 服务，默认端口为 12701。将自定义程序放到需要汇报进度的位置，复制路径和参数，开启等待退出。</p><h3>3　自动发送</h3><p>通知汇总同一队列中已结束的前序任务。单独运行通知项会发送测试消息。手动测试忽略发送条件。提前停止的队列不会触发通知。</p><p>关闭页面后本机管理服务自动退出。重新打开 MaaNotify 即可管理渠道。</p>' +
       '<p><a href="/LICENSE" target="_blank" rel="noopener">MITNC-1.0</a> · <a href="/THIRD_PARTY_NOTICES.txt" target="_blank" rel="noopener">第三方声明</a> · <a href="/icons/NOTICE.txt" target="_blank" rel="noopener">图标来源</a></p>',
   );

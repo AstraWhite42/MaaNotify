@@ -21,9 +21,9 @@ import (
 )
 
 type manager struct {
-	store            *config.Store
-	host, token, exe string
-	expires          atomic.Int64
+	store                     *config.Store
+	host, token, exe, version string
+	expires                   atomic.Int64
 }
 
 func (m *manager) keep(d time.Duration) { m.expires.Store(time.Now().Add(d).Unix()) }
@@ -73,7 +73,10 @@ func (m *manager) handler(assets fs.FS) http.Handler {
 			for i := range cfg.Channels {
 				cfg.Channels[i].Ref = ""
 			}
-			json.NewEncoder(w).Encode(map[string]any{"config": cfg, "exe": m.exe, "providers": channel.Providers, "presets": channel.Presets, "latest": m.store.Latest()})
+			json.NewEncoder(w).Encode(map[string]any{
+				"config": cfg, "exe": m.exe, "version": m.version,
+				"providers": channel.Providers, "presets": channel.Presets, "latest": m.store.Latest(),
+			})
 			return
 		case "latest":
 			json.NewEncoder(w).Encode(m.store.Latest())
@@ -121,13 +124,13 @@ func openPage(url string) error {
 }
 
 // Run serves the management page on loopback until the browser session expires.
-func Run(s *config.Store, exe string, assets fs.FS) error {
+func Run(s *config.Store, exe, version string, assets fs.FS) error {
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
 	defer l.Close()
-	m := &manager{store: s, host: l.Addr().String(), token: rand.Text(), exe: exe}
+	m := &manager{store: s, host: l.Addr().String(), token: rand.Text(), exe: exe, version: version}
 	m.keep(3 * time.Minute)
 	srv := &http.Server{Handler: m.handler(assets), ReadTimeout: 8 * time.Second, IdleTimeout: 20 * time.Second}
 	done := make(chan error, 1)

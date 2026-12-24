@@ -13,6 +13,8 @@ import (
 	"MaaNotify/internal/server"
 )
 
+var version = "dev"
+
 //go:embed LICENSE THIRD_PARTY_NOTICES.txt
 //go:embed web/index.html web/app.css web/app.js web/mark.png web/flight.svg
 //go:embed web/icons/*.png web/icons/*.svg web/icons/*.jpg web/icons/NOTICE.txt
@@ -34,6 +36,10 @@ func send(s *config.Store, exe string, args []string) error {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println("MaaNotify", version)
+		return
+	}
 	base, err := os.UserConfigDir()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "无法定位用户配置目录")
@@ -47,11 +53,11 @@ func main() {
 	s := config.New(filepath.Join(base, config.Service))
 	switch {
 	case len(os.Args) == 1:
-		err = server.Run(s, exe, assets)
+		err = server.Run(s, exe, version, assets)
 	case os.Args[1] == "send":
 		err = send(s, exe, os.Args[2:])
 	case os.Args[1] == "-h" || os.Args[1] == "--help":
-		fmt.Println("MaaNotify  打开管理界面\nMaaNotify send [--port 12701] [--instance 实例] [--dry-run]")
+		fmt.Println("MaaNotify  打开管理界面\nMaaNotify send [--port 12701] [--instance 实例] [--dry-run]\nMaaNotify --version")
 		return
 	default:
 		err = errors.New("请使用 MaaNotify --help 查看用法")

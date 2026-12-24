@@ -58,7 +58,7 @@ func TestManagerAndSend(t *testing.T) {
 	exe := "/tmp/MaaNotify"
 	dir := t.TempDir()
 	st := config.New(dir)
-	ui := &manager{store: st, host: "127.0.0.1:9876", token: "test-session", exe: exe}
+	ui := &manager{store: st, host: "127.0.0.1:9876", token: "test-session", exe: exe, version: "v1.2.3-beta.1"}
 	handler := ui.handler(os.DirFS("../.."))
 	call := func(x config.Change, token string, code int) {
 		t.Helper()
@@ -68,6 +68,12 @@ func TestManagerAndSend(t *testing.T) {
 		req.Header.Set("X-Session", token)
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)
+		if x.Action == "state" && code == http.StatusOK {
+			var state struct{ Version string }
+			if err := json.Unmarshal(w.Body.Bytes(), &state); err != nil || state.Version != ui.version {
+				t.Fatal("missing or incorrect application version")
+			}
+		}
 		if w.Code != code || strings.Contains(w.Body.String(), credential) {
 			t.Fatalf("unexpected response to %s (%d)", x.Action, w.Code)
 		}

@@ -2,6 +2,7 @@
 # Build a standalone executable. Defaults to the current Go target.
 set -eu
 cd "$(dirname "$0")/.."
+. ./scripts/version.sh
 os=${1:-$(go env GOOS)}
 arch=${2:-$(go env GOARCH)}
 case "$arch" in
@@ -9,7 +10,7 @@ case "$arch" in
   *) echo "Unsupported architecture: $arch" >&2; exit 1 ;;
 esac
 
-flags='-s -w'
+flags="-s -w -X main.version=$MAANOTIFY_VERSION"
 case "$os" in
   linux|darwin)
     name=MaaNotify
@@ -23,6 +24,8 @@ case "$os" in
     trap 'rm -f "$resource"' EXIT
     GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" \
       go run github.com/tc-hib/go-winres@v0.3.3 simply \
+        --product-name MaaNotify --original-filename MaaNotify.exe \
+        --file-version "$numeric_version" --product-version "${MAANOTIFY_VERSION#v}" \
         --icon assets/MaaNotify.png --arch "$arch" --manifest none --out "$prefix"
     test -s "$resource"
     ;;
