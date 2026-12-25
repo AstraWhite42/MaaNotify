@@ -37,7 +37,6 @@ document
   .forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)));
 const modal = $('modal');
 let data,
-  latest,
   onsubmit,
   timer,
   busy = false,
@@ -149,27 +148,17 @@ function render() {
   }
 }
 function recent(r) {
-  latest = r;
-  $('details').hidden = !r;
   if (!r) {
     $('recentText').textContent = '暂无发送记录';
     return;
   }
-  const total = r.items?.length || 0;
-  const ok = r.items?.filter((i) => !i.error).length || 0;
   const stamp = new Date(r.at).toLocaleString('zh-CN', {
     month: 'numeric',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   });
-  $('recentText').innerHTML =
-    esc(r.label) +
-    ' · ' +
-    stamp +
-    (total
-      ? ' · <span class="' + (ok === total ? 'good' : 'bad') + '">' + ok + '/' + total + ' 成功</span>'
-      : '');
+  $('recentText').innerHTML = esc(r.label) + ' · ' + stamp + ' · ' + outcome(r);
 }
 async function load() {
   data = await api('state');
@@ -355,30 +344,85 @@ document.querySelectorAll('[data-rule]').forEach(
       }
     }),
 );
-function details() {
-  if (!latest) return;
-  show(
-    '发送详情',
-    '<p>' +
-      esc(latest.label) +
-      ' · ' +
-      new Date(latest.at).toLocaleString('zh-CN') +
-      '</p>' +
-      (latest.items || [])
-        .map(
-          (item) =>
-            '<div class="entry"><span>' +
-            esc(item.name) +
-            '</span><span class="' +
-            (item.error ? 'bad' : 'good') +
-            '">' +
-            esc(item.error || (item.iconIncluded ? '已接收 · 含图标链接' : '已接收')) +
-            '</span></div>',
-        )
-        .join(''),
-  );
+function outcome(r) {
+  if (r.skipped || !r.items?.length) return '已跳过';
+  if (r.items.length === 1 && !r.items[0].provider && r.items[0].error && (r.kind || r.label === '未发送'))
+    return '<span class="bad">未投递</span>';
+  const n = r.items.filter((i) => !i.error).length;
+  const total = r.items.length;
+  return n === total
+    ? '<span class="good">' + total + ' 个渠道成功</span>'
+    : '<span class="bad">' + (total - n) + '/' + total + ' 个渠道失败</span>';
 }
-$('details').onclick = details;
+
+function historyRow(r) {
+  const time = new Date(r.at).toLocaleString('zh-CN', { hour12: false });
+  const rule = { always: '始终发送', failure: '仅失败时', success: '仅成功时' }[r.rule];
+  const info = [
+    r.kind === 'test' ? '管理页测试' : r.kind === 'mxu' ? 'MXU 调用' : '',
+    r.port ? (r.autoPort ? '自动发现 ' : '指定端口 ') + r.port : r.autoPort ? '自动查找端口' : '',
+    rule,
+    r.kind && '总耗时 ' + r.durationMs + ' ms',
+  ].filter(Boolean);
+  const channels = (r.items || []).map((item) => {
+    const provider = data.providers.find((p) => p.id === item.provider);
+    const meta = provider ? esc(provider.name) + ' · ' + item.durationMs + ' ms' : '';
+    return `<div class="entry">${provider ? logo(provider.id) : ''}
+      <div><b>${esc(item.name)}</b><small>${meta}</small></div>
+      <span class="${item.error ? 'bad' : 'good'}">${esc(item.error || (item.iconIncluded ? '已接收 · 含图标链接' : '已接收'))}</span></div>`;
+  }).join('');
+  const preview = r.title
+    ? `<div class="preview"><strong>${esc(r.title)}</strong><div>${esc(r.body)}</div></div>` : '';
+  const label = r.skipped ? r.label.replace(' · 不符合发送条件，已跳过', '') : r.label;
+  const summary = r.kind === 'mxu' && r.title ? r.title.replace('[' + label + '] ', '') : '';
+  return `<details class="record"><summary>
+    <div><strong>${esc(label)}${r.instance ? ' · ' + esc(r.instance) : ''}</strong>
+      ${summary ? '<div class="queue-summary">' + esc(summary) + '</div>' : ''}
+      <small>${esc(time)}</small></div>
+    <span>${outcome(r)}</span>${icon('chevron')}</summary>
+    <div class="record-body">${esc(info.join(' · '))}
+    ${r.skipped ? '<p>本次队列不符合发送条件，未投递。以下为消息预览。</p>' : ''}
+    ${preview}${channels}</div></details>`;
+}
+
+async function details(focus) {
+  try {
+    const { rows: results, limit, unreadable } = await api('history');
+    const rows = results || [];
+    recent(rows[0]);
+    show('发送历史', `<div class="row"><span>本机保留最近 ${limit} 条</span>
+      <button type="button" class="link" id="clearHistory">清空历史</button></div>
+      <input id="findRecord" type="search" aria-label="搜索发送历史" placeholder="搜索项目、实例、渠道或消息内容">
+      <div id="records"></div>`);
+    modal.classList.add('large');
+    const list = $('records');
+    list.innerHTML = rows.map(historyRow).join('');
+    const records = [...list.children];
+    const first = records[rows.findIndex((r) => r.at === focus?.at)] || records[0];
+    if (first) first.open = true;
+    const empty = document.createElement('p');
+    empty.textContent = rows.length ? '没有符合条件的记录' : '暂无发送记录';
+    if (unreadable) empty.textContent = '无法读取 latest.json。请先备份或修复该文件，也可以清空历史重新记录。';
+    empty.hidden = !!rows.length;
+    list.append(empty);
+    $('findRecord').oninput = (e) => {
+      const query = e.target.value.trim().toLowerCase();
+      for (const row of records) row.hidden = !row.textContent.toLowerCase().includes(query);
+      empty.hidden = records.some((row) => !row.hidden);
+    };
+    $('clearHistory').disabled = !rows.length && !unreadable;
+    $('findRecord').disabled = !rows.length;
+    $('clearHistory').onclick = () => show('清空发送历史',
+      '<p>将永久删除本机全部发送记录。通知渠道和凭据会保留。</p>', '确认清空', async () => {
+        await api('clearHistory');
+        recent(null);
+        toast('发送历史已清空');
+      });
+  } catch (e) {
+    toast(e.message);
+  }
+}
+$('details').onclick = () => details();
 async function test(c) {
   if (busy) return;
   busy = true;
@@ -390,7 +434,7 @@ async function test(c) {
     if (r.items.some((i) => i.error)) {
       clearTimeout(timer);
       $('toast').hidden = true;
-      details();
+      details(r);
     } else toast('已成功发送到 ' + r.items.length + ' 个渠道');
   } catch (e) {
     toast(e.message);

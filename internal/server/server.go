@@ -78,6 +78,14 @@ func (m *manager) handler(assets fs.FS) http.Handler {
 				"providers": channel.Providers, "presets": channel.Presets, "latest": m.store.Latest(),
 			})
 			return
+		case "history":
+			rows, e := m.store.History()
+			json.NewEncoder(w).Encode(map[string]any{"rows": rows, "limit": config.HistoryLimit, "unreadable": e != nil})
+			return
+		case "clearHistory":
+			if m.store.ClearHistory() != nil {
+				err = errors.New("无法清空发送历史")
+			}
 		case "latest":
 			json.NewEncoder(w).Encode(m.store.Latest())
 			return

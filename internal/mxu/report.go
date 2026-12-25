@@ -8,6 +8,7 @@ import (
 )
 
 type Report struct {
+	Port      int
 	Project   string
 	iconURLs  []string
 	Instance  string

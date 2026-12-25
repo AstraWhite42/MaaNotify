@@ -34,14 +34,11 @@ type Options struct {
 }
 
 func Dispatch(s *config.Store, opts Options) (err error) {
-	// A launcher may report success for a nonzero exit. Keep failures before
-	// delivery visible in the same place as per-channel outcomes.
-	recordFailure := !opts.DryRun
-	defer func() {
-		if recordFailure && err != nil {
-			_ = s.SaveLatest(config.Result{At: time.Now(), Label: "未发送", Items: []config.Delivery{{Name: "MXU 调用", Error: err.Error()}}})
-		}
-	}()
+	start := time.Now()
+	out := config.Result{At: start, Kind: "mxu", Label: "未发送", AutoPort: opts.AutoPort, Port: opts.Port}
+	if !opts.DryRun {
+		defer func() { err = record(s, &out, start, err) }()
+	}
 	var r mxu.Report
 	if opts.AutoPort {
 		r, err = mxu.Discover(opts.Executable, opts.Instance)
@@ -56,12 +53,17 @@ func Dispatch(s *config.Store, opts Options) (err error) {
 		fmt.Println(title + "\n" + body)
 		return nil
 	}
+	out.Port, out.Instance, out.Label = r.Port, r.Instance, r.Project
+	out.Title, out.Body = title, body
 	cfg, err := s.Load()
 	if err != nil {
 		return err
 	}
+	out.Rule = cfg.Rule
 	if !matches(r, cfg.Rule) {
-		return s.SaveLatest(config.Result{At: time.Now(), Label: r.Project + " · 不符合发送条件，已跳过"})
+		out.Skipped = true
+		out.Label += " · 不符合发送条件，已跳过"
+		return nil
 	}
 	m := channel.Message{Title: title, Content: body, Project: r.Project}
 	for _, c := range cfg.Channels {
@@ -70,11 +72,10 @@ func Dispatch(s *config.Store, opts Options) (err error) {
 			break
 		}
 	}
-	out, err := send(s, cfg, m, "", m.Project)
+	err = send(&out, cfg, m, "")
 	if err != nil {
 		return err
 	}
-	recordFailure = false
 	var failed []string
 	for _, item := range out.Items {
 		if item.Error != "" {

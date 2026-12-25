@@ -190,6 +190,7 @@ func (s source) report(ctx context.Context, st states, cfg snapshot, id string, 
 	if err != nil || confirmed != id || !sameQueue(i.Run, check.Instances[id].Run) {
 		return Report{}, s.failure("/maa/state", errors.New("读取期间队列已停止、切换或出现歧义"))
 	}
+	out.Port = s.port
 	out.iconURLs = pi.iconURLs()
 	out.Project = strings.TrimSpace(pi.Interface.Name)
 	if out.Project == "" {

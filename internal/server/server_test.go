@@ -126,11 +126,22 @@ func TestManagerAndSend(t *testing.T) {
 	if err := notify.Dispatch(st, opts); err != nil || barkCalls.Load() != 1 || hookCalls.Load() != 1 {
 		t.Fatal("rule failed")
 	}
+	call(config.Change{Action: "history"}, "", 403)
+	call(config.Change{Action: "clearHistory"}, "", 403)
+	call(config.Change{Action: "history"}, ui.token, 200)
+	rows, err := st.History()
+	if err != nil || len(rows) != 2 || !rows[0].Skipped || rows[0].Rule != "success" || rows[1].Instance != "日常" || rows[1].Port != port || !strings.Contains(rows[1].Body, "失败任务：测试") || rows[1].Items[0].Provider != "bark" || rows[1].Items[1].Error == "" {
+		t.Fatalf("unexpected history: %+v %v", rows, err)
+	}
 	for _, f := range []string{"config.json", "latest.json"} {
 		data, err := os.ReadFile(filepath.Join(dir, f))
 		if err != nil || bytes.Contains(data, []byte(credential)) || bytes.Contains(data, []byte("/custom")) {
 			t.Fatal("missing or unredacted", f)
 		}
+	}
+	call(config.Change{Action: "clearHistory"}, ui.token, 200)
+	if st.Latest() != nil || len(cfg().Channels) != 2 {
+		t.Fatal("clearing history affected config or left records")
 	}
 	call(config.Change{Action: "toggle", Revision: cfg().Revision, Channel: channel.Config{ID: c.ID, Enabled: false}}, ui.token, 200)
 	if cfg().Channels[0].Enabled {

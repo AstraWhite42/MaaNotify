@@ -637,14 +637,88 @@ dialog.large {
   max-width: 90vw;
   z-index: 5;
 }
+#findRecord {
+  margin: 12px 0;
+}
+#records {
+  max-height: 50vh;
+  overflow-y: auto;
+  color: var(--sub);
+  font-size: 13px;
+}
+.record {
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.record summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 4px;
+  list-style: none;
+}
+.record summary::-webkit-details-marker {
+  display: none;
+}
+.record summary:hover,
+.record[open] summary {
+  color: var(--accent);
+}
+.record summary > div,
+.entry > div {
+  flex: 1;
+  min-width: 0;
+}
+.record strong,
+.entry b {
+  color: var(--text);
+  font-weight: 600;
+  font-size: 14px;
+}
+.record small {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+}
+.record[open] .queue-summary {
+  display: none;
+}
+.queue-summary {
+  color: var(--text);
+  margin: 2px 0;
+}
+.record summary svg {
+  width: 16px;
+  height: 16px;
+}
+.record[open] summary svg {
+  transform: rotate(90deg);
+}
+.record-body {
+  padding: 0 4px 14px;
+}
+.preview {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--soft);
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
 .entry {
   gap: 10px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--line);
-  justify-content: space-between;
+  padding-top: 12px;
 }
-.entry span {
-  overflow-wrap: anywhere;
+.entry .channel-icon {
+  width: 30px;
+}
+.entry > span:last-child {
+  max-width: 55%;
+  text-align: right;
+}
+.entry > div:only-of-type:first-child + .bad {
+  max-width: 75%;
 }
 [hidden] {
   display: none !important;
