@@ -25,7 +25,7 @@ func (icon Icon) Check(request bool) error {
 }
 
 func (icon Icon) Test() error {
-	return icon.run(false, "本机提醒测试", "当通知投递失败时，你会在这里收到提醒。")
+	return icon.run(false, "本机提醒测试 · "+time.Now().Format("15:04:05"), "当通知投递失败时，你会在这里收到提醒。")
 }
 
 func (icon Icon) Notify(title, message string) {

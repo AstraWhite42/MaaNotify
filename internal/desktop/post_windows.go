@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -73,10 +74,42 @@ type object struct{ vtable *[9]uintptr }
 func (o *object) release() { syscall.SyscallN(o.vtable[2], uintptr(unsafe.Pointer(o))) }
 
 //go:uintptrescapes
-func (o *object) call(slot int, args ...uintptr) bool {
+func (o *object) hresult(slot int, args ...uintptr) uint32 {
 	params := append([]uintptr{uintptr(unsafe.Pointer(o))}, args...)
 	hr, _, _ := syscall.SyscallN(o.vtable[slot], params...)
-	return int32(hr) >= 0
+	return uint32(hr)
+}
+
+//go:uintptrescapes
+func (o *object) call(slot int, args ...uintptr) bool {
+	return int32(o.hresult(slot, args...)) >= 0
+}
+
+func checkSetting(hr uint32, setting int32) error {
+	// Windows 10 can lack a settings entry until the first Show for this ID.
+	const elementNotFound = 0x80070490 // HRESULT_FROM_WIN32(ERROR_NOT_FOUND)
+	switch {
+	case hr == elementNotFound:
+		return nil
+	case int32(hr) < 0:
+		return errUnavailable
+	case setting != 0:
+		return errDisabled
+	default:
+		return nil
+	}
+}
+
+// Show queues the toast. Tearing down the last MTA immediately can leave
+// only a history entry on Windows 10. Keep it alive for a bounded grace
+// period, including in the short-lived send command, within run's deadline.
+func waitForToast(ctx context.Context) error {
+	select {
+	case <-time.After(2 * time.Second):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 type hstring uintptr
@@ -150,11 +183,9 @@ func (icon Icon) post(ctx context.Context, _ bool, title, message string) error 
 	} // CreateToastNotifierWithId
 	defer notifier.release()
 	var setting int32
-	if !notifier.call(8, uintptr(unsafe.Pointer(&setting))) {
-		return errUnavailable
-	}
-	if setting != 0 {
-		return errDisabled
+	status := notifier.hresult(8, uintptr(unsafe.Pointer(&setting)))
+	if err := checkSetting(status, setting); err != nil {
+		return err
 	}
 	if title == "" {
 		return nil
@@ -168,7 +199,7 @@ func (icon Icon) post(ctx context.Context, _ bool, title, message string) error 
 	if ctx.Err() != nil || !notifier.call(6, uintptr(unsafe.Pointer(toast))) {
 		return errUnavailable
 	}
-	return nil
+	return waitForToast(ctx)
 }
 
 func newToast(manager *object, title, message string) (*object, error) {
