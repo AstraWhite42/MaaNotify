@@ -388,6 +388,19 @@ p {
     0 0 0 1px #172a5005;
   font-weight: 600;
 }
+#alertTools {
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--sub);
+  gap: 12px;
+}
+#alertTools[hidden] {
+  display: none;
+}
+#alertTest {
+  flex-shrink: 0;
+}
+#reminders p,
 #explain,
 #recentText {
   font-size: 13px;

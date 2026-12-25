@@ -53,6 +53,17 @@
           </div>
           <p id="explain"></p>
         </section>
+        <section id="reminders">
+          <div class="row">
+            <h2>本机提醒</h2>
+            <button id="alerts" class="toggle" role="switch" aria-label="发送失败时显示系统通知" aria-checked="false" disabled></button>
+          </div>
+          <p>发送失败时，在这台电脑上显示一条系统通知。</p>
+          <div class="row" id="alertTools" hidden>
+            <span id="alertStatus" role="status"></span>
+            <button class="link" id="alertTest" data-icon="bell">测试本机提醒</button>
+          </div>
+        </section>
       </div>
       <div class="right">
         <section id="access">

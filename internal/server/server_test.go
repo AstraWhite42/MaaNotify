@@ -115,7 +115,8 @@ func TestManagerAndSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts := notify.Options{Port: port, Executable: exe}
+	var alerts []string
+	opts := notify.Options{Alert: func(title, body string) { alerts = append(alerts, title+body) }, Port: port, Executable: exe}
 	if err := notify.Dispatch(st, opts); err == nil || !strings.Contains(err.Error(), "本地 Webhook") {
 		t.Fatal(err)
 	}
@@ -125,6 +126,9 @@ func TestManagerAndSend(t *testing.T) {
 	call(config.Change{Action: "rule", Rule: "success", Revision: cfg().Revision}, ui.token, 200)
 	if err := notify.Dispatch(st, opts); err != nil || barkCalls.Load() != 1 || hookCalls.Load() != 1 {
 		t.Fatal("rule failed")
+	}
+	if len(alerts) != 1 || !strings.Contains(alerts[0], "2 个渠道中有 1 个") || strings.Contains(alerts[0], "Webhook") {
+		t.Fatal(alerts)
 	}
 	call(config.Change{Action: "history"}, "", 403)
 	call(config.Change{Action: "clearHistory"}, "", 403)
@@ -171,5 +175,59 @@ func TestManagerPublicFiles(t *testing.T) {
 		} else if w.Code != http.StatusNotFound {
 			t.Errorf("unexpected public file %s", path)
 		}
+	}
+}
+
+type fakeDesktop struct {
+	denied                 bool
+	prompts, tests, alerts int
+}
+
+func (d *fakeDesktop) Check(request bool) error {
+	if request {
+		d.prompts++
+	}
+	if d.denied {
+		return fmt.Errorf("权限已关闭")
+	}
+	return nil
+}
+func (d *fakeDesktop) Test() error           { d.tests++; return nil }
+func (d *fakeDesktop) Notify(string, string) { d.alerts++ }
+
+func TestLocalAlerts(t *testing.T) {
+	s := config.New(t.TempDir())
+	d := &fakeDesktop{denied: true}
+	m := manager{store: s, local: d, alert: notify.WhenEnabled(s, d.Notify), host: "localhost", token: "session"}
+	h := m.handler(os.DirFS("../.."))
+	call := func(action string, enabled bool, want int) {
+		t.Helper()
+		cfg, _ := s.Load()
+		b, _ := json.Marshal(config.Change{Revision: cfg.Revision, Action: action, LocalAlerts: enabled})
+		req := httptest.NewRequest("POST", "http://localhost/api", bytes.NewReader(b))
+		req.Header.Set("Origin", "http://localhost")
+		req.Header.Set("X-Session", m.token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatal(action, w.Code, w.Body.String())
+		}
+	}
+	call("localAlerts", true, 400)
+	call("localTest", false, 400)
+	m.alert("", "")
+	d.denied = false
+	call("localAlerts", true, 200)
+	call("localStatus", false, 200)
+	call("localTest", false, 200)
+	if s.Latest() != nil {
+		t.Fatal("local test changed history")
+	}
+	call("test", false, 400)
+	d.denied = true
+	call("localAlerts", false, 200)
+	call("test", false, 400)
+	if d.prompts != 2 || d.tests != 1 || d.alerts != 1 {
+		t.Fatal(d)
 	}
 }

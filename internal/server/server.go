@@ -20,8 +20,16 @@ import (
 	"MaaNotify/internal/notify"
 )
 
+type reminders interface {
+	Check(request bool) error
+	Test() error
+	Notify(title, message string)
+}
+
 type manager struct {
+	local                     reminders
 	store                     *config.Store
+	alert                     notify.Alert
 	host, token, exe, version string
 	expires                   atomic.Int64
 }
@@ -78,6 +86,30 @@ func (m *manager) handler(assets fs.FS) http.Handler {
 				"providers": channel.Providers, "presets": channel.Presets, "latest": m.store.Latest(),
 			})
 			return
+		case "localAlerts", "localTest", "localStatus":
+			cfg, e := m.store.Load()
+			if e != nil {
+				err = e
+				break
+			}
+			if cfg.Revision != x.Revision {
+				err = errors.New("配置已更改，请刷新页面")
+				break
+			}
+			if x.Action == "localAlerts" {
+				if x.LocalAlerts {
+					err = m.local.Check(true)
+				}
+				if err == nil {
+					err = m.store.Update(x)
+				}
+			} else if !cfg.LocalAlerts {
+				err = errors.New("请先开启本机提醒")
+			} else if x.Action == "localTest" {
+				err = m.local.Test()
+			} else {
+				err = m.local.Check(false)
+			}
 		case "history":
 			rows, e := m.store.History()
 			json.NewEncoder(w).Encode(map[string]any{"rows": rows, "limit": config.HistoryLimit, "unreadable": e != nil})
@@ -99,7 +131,7 @@ func (m *manager) handler(assets fs.FS) http.Handler {
 				err = errors.New("请先刷新页面再测试")
 				break
 			}
-			out, e := notify.SendTest(m.store, cfg, x.Channel.ID)
+			out, e := notify.SendTest(m.store, cfg, x.Channel.ID, m.alert)
 			if e != nil {
 				err = e
 				break
@@ -132,13 +164,13 @@ func openPage(url string) error {
 }
 
 // Run serves the management page on loopback until the browser session expires.
-func Run(s *config.Store, exe, version string, assets fs.FS) error {
+func Run(s *config.Store, exe, version string, assets fs.FS, local reminders) error {
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
 	defer l.Close()
-	m := &manager{store: s, host: l.Addr().String(), token: rand.Text(), exe: exe, version: version}
+	m := &manager{store: s, local: local, alert: notify.WhenEnabled(s, local.Notify), host: l.Addr().String(), token: rand.Text(), exe: exe, version: version}
 	m.keep(3 * time.Minute)
 	srv := &http.Server{Handler: m.handler(assets), ReadTimeout: 8 * time.Second, IdleTimeout: 20 * time.Second}
 	done := make(chan error, 1)

@@ -10,8 +10,9 @@
 | --- | --- |
 | `internal/mxu` | 匹配运行实例、读取队列、生成报告、查找来源项目图标 |
 | `internal/notify` | 判断发送条件、选择目标、并发投递和汇总结果 |
+| `internal/desktop` | 本机提醒、各平台通知权限检查与原生通知提交 |
 | `internal/channel` | 渠道字段、请求格式、响应校验与 SMTP 投递 |
-| `internal/config` | 用户配置、系统凭据库和最近一次投递结果 |
+| `internal/config` | 用户配置、系统凭据库和发送历史 |
 | `internal/server` | 本机管理服务、会话校验、浏览器启动和自动退出 |
 | `web` | 管理页及渠道图标 |
 | `assets` | 应用图标原图 |

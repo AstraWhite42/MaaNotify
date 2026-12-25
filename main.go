@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"MaaNotify/internal/config"
+	"MaaNotify/internal/desktop"
 	"MaaNotify/internal/notify"
 	"MaaNotify/internal/server"
 )
@@ -19,6 +20,9 @@ var version = "dev"
 //go:embed web/index.html web/app.css web/app.js web/mark.png web/flight.svg
 //go:embed web/icons/*.png web/icons/*.svg web/icons/*.jpg web/icons/NOTICE.txt
 var assets embed.FS
+
+//go:embed web/mark.png
+var icon desktop.Icon
 
 func parseSend(exe string, args []string) (notify.Options, error) {
 	opts := notify.Options{Executable: exe, AutoPort: true}
@@ -61,11 +65,12 @@ func main() {
 	s := config.New(filepath.Join(base, config.Service))
 	switch {
 	case len(os.Args) == 1:
-		err = server.Run(s, exe, version, assets)
+		err = server.Run(s, exe, version, assets, icon)
 	case os.Args[1] == "send":
 		var opts notify.Options
 		opts, err = parseSend(exe, os.Args[2:])
 		if err == nil {
+			opts.Alert = notify.WhenEnabled(s, icon.Notify)
 			err = notify.Dispatch(s, opts)
 		}
 	case os.Args[1] == "-h" || os.Args[1] == "--help":

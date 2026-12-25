@@ -64,7 +64,8 @@ func TestDispatchPreviewAndFailure(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(conf), 0600); err != nil {
 		t.Fatal(err)
 	}
-	opts := Options{Port: srv.Listener.Addr().(*net.TCPAddr).Port, Executable: "/demo/MaaNotify", DryRun: true}
+	var alerts []string
+	opts := Options{Alert: func(title, body string) { alerts = append(alerts, title+body) }, Port: srv.Listener.Addr().(*net.TCPAddr).Port, Executable: "/demo/MaaNotify", DryRun: true}
 	if err := Dispatch(store, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -72,19 +73,22 @@ func TestDispatchPreviewAndFailure(t *testing.T) {
 	if err := Dispatch(store, opts); err == nil {
 		t.Fatal("preview should fail")
 	}
-	if store.Latest().Label != "previous" || requests.Load() != 0 {
+	if len(alerts) != 0 || store.Latest().Label != "previous" || requests.Load() != 0 {
 		t.Fatal("preview modified delivery state")
 	}
 	opts.DryRun = false
 	if err := Dispatch(store, opts); err == nil {
 		t.Fatal("expected lookup failure")
 	}
+	if len(alerts) != 1 || !strings.Contains(alerts[0], "MXU") || strings.Contains(alerts[0], "private") {
+		t.Fatal(alerts)
+	}
 	last := store.Latest()
 	if last.Label != "未发送" || len(last.Items) != 1 || last.Items[0].Name != "MXU 调用" || !strings.Contains(last.Items[0].Error, fmt.Sprintf(":%d/api/maa/state", opts.Port)) || strings.Contains(last.Items[0].Error, "private") {
 		t.Fatal(last)
 	}
 	fail.Store(false)
-	if err := Dispatch(store, opts); err != nil || requests.Load() != 1 || store.Latest().Label != "Example" {
+	if err := Dispatch(store, opts); err != nil || len(alerts) != 1 || requests.Load() != 1 || store.Latest().Label != "Example" {
 		t.Fatal(err, requests.Load(), store.Latest())
 	}
 }

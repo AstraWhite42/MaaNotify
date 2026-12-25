@@ -100,7 +100,36 @@ function choices(root) {
     .querySelectorAll('[data-type]')
     .forEach((btn) => (btn.onclick = () => edit({ type: btn.dataset.type, values: {}, enabled: true })));
 }
+let checkingAlerts = false;
+async function checkAlerts(action) {
+  if (checkingAlerts) return;
+  checkingAlerts = true;
+  $('alerts').disabled = $('alertTest').disabled = true;
+  const enable = !data.config.localAlerts;
+  try {
+    if (action === 'localAlerts') {
+      if (enable) toast('正在开启本机提醒，如有系统提示请允许通知。');
+      await update(action, { localAlerts: enable });
+      toast(enable ? '本机提醒已开启' : '本机提醒已关闭');
+    } else {
+      await api(action);
+    }
+    $('alertStatus').textContent = action === 'localTest' ? '已提交，请查看通知中心' : '通知服务可用';
+  } catch (e) {
+    $('alertStatus').textContent = e.message;
+    if (action !== 'localStatus') toast(e.message);
+  } finally {
+    checkingAlerts = false;
+    $('alerts').disabled = $('alertTest').disabled = false;
+  }
+}
+$('alerts').onclick = () => checkAlerts('localAlerts');
+$('alertTest').onclick = () => checkAlerts('localTest');
 function render() {
+  $('alerts').disabled = checkingAlerts;
+  $('alerts').setAttribute('aria-checked', data.config.localAlerts);
+  $('alertTools').hidden = !data.config.localAlerts;
+  if (data.config.localAlerts) checkAlerts('localStatus');
   const { channels, rule } = data.config;
   const enabled = channels.filter((c) => c.enabled).length;
   $('count').textContent = channels.length || '';

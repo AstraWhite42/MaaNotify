@@ -31,13 +31,14 @@ type Options struct {
 	AutoPort   bool
 	Instance   string
 	DryRun     bool
+	Alert      Alert
 }
 
 func Dispatch(s *config.Store, opts Options) (err error) {
 	start := time.Now()
 	out := config.Result{At: start, Kind: "mxu", Label: "未发送", AutoPort: opts.AutoPort, Port: opts.Port}
 	if !opts.DryRun {
-		defer func() { err = record(s, &out, start, err) }()
+		defer func() { err = record(s, &out, start, err, opts.Alert) }()
 	}
 	var r mxu.Report
 	if opts.AutoPort {

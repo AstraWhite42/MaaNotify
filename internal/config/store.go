@@ -22,9 +22,10 @@ const Service = "MaaNotify"
 var errKeys = errors.New("无法访问系统凭据库，请检查是否已解锁")
 
 type Config struct {
-	Rule     string           `json:"rule"`
-	Channels []channel.Config `json:"channels"`
-	Revision string           `json:"revision"`
+	Rule        string           `json:"rule"`
+	Channels    []channel.Config `json:"channels"`
+	LocalAlerts bool             `json:"localAlerts"`
+	Revision    string           `json:"revision"`
 }
 
 type Store struct {
@@ -94,10 +95,11 @@ func Unlock(c channel.Config) (channel.Config, error) {
 }
 
 type Change struct {
-	Action   string         `json:"action"`
-	Revision string         `json:"revision"`
-	Rule     string         `json:"rule"`
-	Channel  channel.Config `json:"channel"`
+	Action      string         `json:"action"`
+	LocalAlerts bool           `json:"localAlerts"`
+	Revision    string         `json:"revision"`
+	Rule        string         `json:"rule"`
+	Channel     channel.Config `json:"channel"`
 }
 
 func (s *Store) Update(x Change) error {
@@ -119,6 +121,8 @@ func (s *Store) Update(x Change) error {
 	}
 	var discard, created string
 	switch x.Action {
+	case "localAlerts":
+		cfg.LocalAlerts = x.LocalAlerts
 	case "rule":
 		if !slices.Contains([]string{"always", "failure", "success"}, x.Rule) {
 			return channel.ErrConfig

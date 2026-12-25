@@ -33,5 +33,7 @@ case "$os" in
 esac
 
 target="dist/$os-$arch/$name"
-CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="$flags" -o "$target" .
+cgo=0
+if [ "$os" = darwin ]; then cgo=1; fi
+CGO_ENABLED="$cgo" GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="$flags" -o "$target" .
 echo "$target"
